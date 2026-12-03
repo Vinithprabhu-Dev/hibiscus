@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hibiscus Rosa-sinensis</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#06080a; overflow:hidden; }
+  body { display:flex; align-items:center; justify-content:center; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W*DPR; cv.height = H*DPR;
+  cv.style.width = W+'px'; cv.style.height = H+'px';
+}
+addEventListener('resize', resize); resize();
+
+// seeded random
+let seed = 7;
+function rnd(){ seed = (seed*1664525 + 1013904223) >>> 0; return seed/4294967296; }
+const ease = t => t<0?0:t>1?1:t*t*(3-2*t);
+const easeOut = t => 1-Math.pow(1-Math.min(Math.max(t,0),1),3);
+const seg = (t,a,b) => Math.min(Math.max((t-a)/(b-a),0),1);
+
+const LOOP = 16;
+const OFF = (parseFloat(new URLSearchParams(location.search).get('t'))||0)*1000;
+const motes = Array.from({length:60}, () => ({x:rnd(), y:rnd(), r:rnd()*1.6+.4, s:rnd()*.04+.01, p:rnd()*6.28}));
+const stars = Array.from({length:90}, () => ({x:rnd(), y:rnd()*.7, r:rnd()*1.1+.2, p:rnd()*6.28}));
+
+function leaf(x, y, len, wid, ang, grow, t){
+  if(grow<=0) return;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(ang + Math.sin(t*.9+x*.01)*.03);
+  const L = len*grow, Wd = wid*grow;
+  const g = ctx.createLinearGradient(0,0,L,0);
+  g.addColorStop(0,'#1c5a2c'); g.addColorStop(.6,'#2f8a3e'); g.addColorStop(1,'#56b04a');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.bezierCurveTo(L*.25,-Wd*.9, L*.7,-Wd*.75, L,0);
+  ctx.bezierCurveTo(L*.7,Wd*.75, L*.25,Wd*.9, 0,0);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(200,255,190,.35)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(L*.95,0); ctx.stroke();
+  for(let i=1;i<6;i++){
+    const px = L*i/6.5;
+    ctx.beginPath(); ctx.moveTo(px,0); ctx.lineTo(px+L*.12,-Wd*.5*(1-i/7)); ctx.moveTo(px,0); ctx.lineTo(px+L*.12,Wd*.5*(1-i/7)); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function petal(R, open, ang, hue, t, idx){
+  // one hibiscus petal drawn from origin, pointing along `ang`
+  ctx.save();
+  ctx.rotate(ang);
+  const flutter = Math.sin(t*1.6 + idx*1.3)*.03;
+  ctx.rotate(flutter);
+  const r = R*open, w = R*.62*(.35+.65*open);
+  const g = ctx.createRadialGradient(0,0,r*.05, r*.55,0,r*1.05);
+  g.addColorStop(0,'#5a0010');
+  g.addColorStop(.28,'#b0102a');
+  g.addColorStop(.7,'#e8203f');
+  g.addColorStop(1,'#ff5b73');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.bezierCurveTo(r*.15,-w*.55, r*.55,-w*1.0, r*.9,-w*.8);
+  ctx.bezierCurveTo(r*1.08,-w*.55, r*1.1,-w*.15, r*1.0,0);
+  ctx.bezierCurveTo(r*1.1,w*.2, r*1.06,w*.55, r*.88,w*.82);
+  ctx.bezierCurveTo(r*.55,w*1.0, r*.15,w*.55, 0,0);
+  ctx.fill();
+  // veins
+  ctx.strokeStyle = 'rgba(70,0,12,.45)'; ctx.lineWidth = 1;
+  for(let i=-3;i<=3;i++){
+    ctx.beginPath(); ctx.moveTo(r*.08,0);
+    ctx.quadraticCurveTo(r*.5, i*w*.14, r*.92, i*w*.2); ctx.stroke();
+  }
+  // soft edge highlight
+  ctx.strokeStyle = 'rgba(255,190,200,.25)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(r*.9,-w*.8);
+  ctx.bezierCurveTo(r*1.08,-w*.55, r*1.1,-w*.15, r*1.0,0);
+  ctx.bezierCurveTo(r*1.1,w*.2, r*1.06,w*.55, r*.88,w*.82);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function flower(cx, cy, R, open, t){
+  ctx.save();
+  ctx.translate(cx,cy);
+  // tilt the bloom slightly by squashing
+  ctx.scale(1, .86);
+  ctx.rotate(-.25 + Math.sin(t*.5)*.02);
+  // glow
+  const gl = ctx.createRadialGradient(0,0,R*.2,0,0,R*2);
+  gl.addColorStop(0,'rgba(255,40,70,'+(.28*open)+')'); gl.addColorStop(1,'rgba(255,40,70,0)');
+  ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0,0,R*2,0,6.283); ctx.fill();
+  // back petals then front petals
+  const order = [0,2,4,1,3];
+  order.forEach((k,i)=> petal(R, open, k*Math.PI*2/5 + .3, 0, t, k));
+  // dark eye
+  const eye = ctx.createRadialGradient(0,0,0,0,0,R*.36*open);
+  eye.addColorStop(0,'rgba(40,0,8,.95)'); eye.addColorStop(.6,'rgba(110,0,20,.7)'); eye.addColorStop(1,'rgba(160,10,30,0)');
+  ctx.fillStyle = eye; ctx.beginPath(); ctx.arc(0,0,R*.36*open,0,6.283); ctx.fill();
+  // staminal column
+  const sx = R*.52*open, sy = -R*.34*open;
+  const bend = Math.sin(t*.9)*R*.015;
+  ctx.strokeStyle = '#ffd0d8'; ctx.lineWidth = Math.max(2,R*.035);
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(sx*.4, sy*.9+bend, sx, sy); ctx.stroke();
+  // pollen
+  for(let i=0;i<26;i++){
+    const f = .35 + .65*(i/26);
+    const px = sx*f + Math.sin(i*2.1)*R*.045*open + bend*f;
+    const py = sy*f + Math.cos(i*1.7)*R*.045*open;
+    ctx.fillStyle = i%3?'#ffd34a':'#ffb800';
+    ctx.beginPath(); ctx.arc(px,py,Math.max(1.2,R*.016),0,6.283); ctx.fill();
+  }
+  // 5 stigma tips
+  for(let i=0;i<5;i++){
+    const a = -Math.PI/2 + (i-2)*.45;
+    const ex = sx + Math.cos(a)*R*.1*open + bend, ey = sy + Math.sin(a)*R*.1*open;
+    ctx.strokeStyle = '#ff9bb0'; ctx.lineWidth = Math.max(1,R*.012);
+    ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(ex,ey); ctx.stroke();
+    ctx.fillStyle = '#ff1f4a';
+    ctx.beginPath(); ctx.arc(ex,ey,Math.max(1.6,R*.02),0,6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function bud(x, y, size, t, open){
+  if(open>=.98) return;
+  ctx.save(); ctx.translate(x,y);
+  ctx.rotate(-.5);
+  const g = ctx.createLinearGradient(0,0,0,-size*2);
+  g.addColorStop(0,'#c9102f'); g.addColorStop(1,'#ff6a80');
+  ctx.globalAlpha = 1-open;
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.bezierCurveTo(size*.9,-size*.5, size*.6,-size*1.6, 0,-size*2.1);
+  ctx.bezierCurveTo(-size*.6,-size*1.6, -size*.9,-size*.5, 0,0);
+  ctx.fill();
+  ctx.fillStyle = '#2f8a3e';
+  for(let i=-1;i<=1;i++){
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(i*size*.5,-size*.7); ctx.lineTo(i*size*.2,0); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function frame(ms){
+  const t = (ms + OFF)/1000, ph = t % LOOP;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  // sky
+  const bg = ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,'#06080f'); bg.addColorStop(.6,'#0b1016'); bg.addColorStop(1,'#10170f');
+  ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
+  stars.forEach(s=>{
+    ctx.globalAlpha = .25+.25*Math.sin(t*.8+s.p);
+    ctx.fillStyle = '#cfe0ff'; ctx.beginPath(); ctx.arc(s.x*W, s.y*H, s.r,0,6.283); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  const S = Math.min(W/ .62, H) ;           // scale unit
+  const base = {x: W/2, y: H*.9};
+  const top  = {x: W/2 + S*.02, y: H*.46};
+
+  const grow = easeOut(seg(ph,0,3.2));
+  const leaves = seg(ph,2.4,5.5);
+  const budT = seg(ph,4.5,6.2);
+  const open = ease(seg(ph,6,10));
+  const fade = 1 - seg(ph,14.6,16);
+  const fadeIn = seg(ph,0,.6);
+  ctx.globalAlpha = fade*fadeIn;
+
+  // pot / ground
+  const potW = S*.2;
+  ctx.fillStyle = 'rgba(0,0,0,.45)';
+  ctx.beginPath(); ctx.ellipse(base.x, base.y+S*.055, potW*1.05, S*.016, 0,0,6.283); ctx.fill();
+  const pg = ctx.createLinearGradient(base.x-potW,0,base.x+potW,0);
+  pg.addColorStop(0,'#6b2f1c'); pg.addColorStop(.5,'#b9573a'); pg.addColorStop(1,'#6b2f1c');
+  ctx.fillStyle = pg;
+  ctx.beginPath();
+  ctx.moveTo(base.x-potW,base.y-S*.01); ctx.lineTo(base.x+potW,base.y-S*.01);
+  ctx.lineTo(base.x+potW*.72,base.y+S*.06); ctx.lineTo(base.x-potW*.72,base.y+S*.06); ctx.fill();
+  ctx.fillStyle = '#7a3820';
+  ctx.fillRect(base.x-potW*1.08, base.y-S*.03, potW*2.16, S*.025);
+  ctx.fillStyle = '#2b1a10';
+  ctx.beginPath(); ctx.ellipse(base.x, base.y-S*.03, potW*1.0, S*.01,0,0,6.283); ctx.fill();
+
+  // stem
+  const sway = Math.sin(t*.7)*S*.006;
+  const tipX = base.x + (top.x-base.x)*grow + sway*grow;
+  const tipY = base.y + (top.y-base.y)*grow;
+  const cpx = base.x - S*.07, cpy = (base.y+tipY)/2;
+  ctx.strokeStyle = '#2a6b34'; ctx.lineWidth = S*.014; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(base.x, base.y-S*.03); ctx.quadraticCurveTo(cpx, cpy, tipX, tipY); ctx.stroke();
+  ctx.strokeStyle = 'rgba(160,230,150,.3)'; ctx.lineWidth = S*.004;
+  ctx.beginPath(); ctx.moveTo(base.x+S*.003, base.y-S*.03); ctx.quadraticCurveTo(cpx+S*.003, cpy, tipX+S*.003, tipY); ctx.stroke();
+
+  // point on stem at param u
+  const sp = u => {
+    const a=(1-u)*(1-u), b=2*u*(1-u), c=u*u;
+    return { x: a*base.x + b*cpx + c*tipX, y: a*(base.y-S*.03) + b*cpy + c*tipY };
+  };
+  // leaves along stem
+  const defs = [
+    {u:.18, side:-1, len:.22, wid:.07, ang:.45},
+    {u:.28, side: 1, len:.24, wid:.075, ang:.5},
+    {u:.42, side:-1, len:.23, wid:.07, ang:.35},
+    {u:.55, side: 1, len:.22, wid:.07, ang:.3},
+    {u:.70, side:-1, len:.19, wid:.06, ang:.25},
+    {u:.82, side: 1, len:.17, wid:.055, ang:.2},
+  ];
+  defs.forEach((d,i)=>{
+    const p = sp(d.u*grow/Math.max(grow,.001));
+    const lg = easeOut(seg(leaves, i*.1, i*.1+.5));
+    const baseAng = d.side<0 ? Math.PI + d.ang : -d.ang;
+    leaf(p.x, p.y, S*d.len, S*d.wid, d.side<0 ? Math.PI - d.ang : d.ang*-1 , lg, t+i);
+  });
+
+  // bud then flower
+  const fx = tipX + S*.0, fy = tipY - S*.01;
+  if(budT>0 && open<.98) bud(fx, fy+S*.01, S*.03*easeOut(budT)*(1+open*.5), t, open);
+  if(open>.02){
+    flower(fx, fy-S*.01, S*.19*(0.6+.4*open), open, t);
+  }
+  ctx.globalAlpha = fade*fadeIn;
+
+  // falling petal motes
+  motes.forEach(m=>{
+    const yy = ((m.y + t*m.s) % 1);
+    const xx = m.x + Math.sin(t*.4+m.p)*.02;
+    ctx.globalAlpha = (.15+.2*Math.sin(t+m.p)) * seg(ph,7,9) * fade;
+    ctx.fillStyle = m.r>1.3 ? '#ff6a80' : '#ffd9a0';
+    ctx.beginPath(); ctx.arc(xx*W, yy*H, m.r,0,6.283); ctx.fill();
+  });
+
+  // caption
+  ctx.globalAlpha = seg(ph,9,11)*fade;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd7de';
+  ctx.font = '300 '+Math.max(20,Math.min(W*.06,38))+'px Georgia, serif';
+  ctx.fillText('Hibiscus rosa-sinensis', W/2, H*.1);
+  ctx.fillStyle = 'rgba(255,215,222,.55)';
+  ctx.font = '300 '+Math.max(12,Math.min(W*.03,16))+'px Georgia, serif';
+  ctx.fillText('the shoeblack plant', W/2, H*.1+Math.max(24,Math.min(W*.05,30)));
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
